@@ -1,0 +1,117 @@
+# TaskFlow CI/CD pipeline (GitHub Actions)
+#   1 Build -> 2 Automated tests -> 3 Docker build & push -> 4 Deploy to Kubernetes
+name: TaskFlow CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  DOCKER_USER: ${{ secrets.DOCKERHUB_USERNAME || 'local' }}
+  TAG: ${{ github.sha }}
+  DB_PASSWORD: ci_only_password
+
+jobs:
+  build:
+    name: 1. Build (frontend + backend)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Build backend
+        working-directory: backend
+        run: npm ci && npm run build
+      - name: Build frontend
+        working-directory: frontend
+        run: npm run build
+
+  test:
+    name: 2. Automated tests
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Backend API tests
+        working-directory: backend
+        run: npm ci && npm test
+      - name: Frontend unit tests
+        working-directory: frontend
+        run: npm test
+      - name: Start all three containers
+        run: docker compose up -d --build --wait
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Selenium UI tests
+        env: { HEADLESS: "1" }
+        run: |
+          pip install -r selenium/requirements.txt
+          python selenium/test_taskflow.py
+      - name: Show logs and clean up
+        if: always()
+        run: |
+          docker compose logs --tail 50
+          docker compose down -v
+
+  docker:
+    name: 3. Docker build and push
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build images
+        run: docker compose build
+      - name: Log in to Docker Hub
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Push images (commit tag and latest)
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        run: |
+          docker compose push
+          for name in db backend frontend; do
+            docker tag $DOCKER_USER/taskflow-$name:$TAG $DOCKER_USER/taskflow-$name:latest
+            docker push $DOCKER_USER/taskflow-$name:latest
+          done
+
+  deploy:
+    name: 4. Deploy to Kubernetes
+    needs: docker
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create a staging Kubernetes cluster (kind)
+        uses: helm/kind-action@v1
+      - name: Deploy the images from Docker Hub
+        run: |
+          kubectl apply -f k8s/01-namespace.yaml
+          kubectl create secret generic taskflow-db -n taskflow \
+            --from-literal=POSTGRES_DB=taskflow \
+            --from-literal=POSTGRES_USER=taskflow_app \
+            --from-literal=POSTGRES_PASSWORD=$DB_PASSWORD
+          for file in k8s/02-database.yaml k8s/03-backend.yaml k8s/04-frontend.yaml; do
+            sed "s|DOCKER_USER/\(.*\):latest|$DOCKER_USER/\1:$TAG|" $file | kubectl apply -f -
+          done
+          for name in db backend frontend; do
+            kubectl rollout status deployment/$name -n taskflow --timeout=180s
+          done
+      - name: Verify frontend -> backend -> database
+        run: |
+          kubectl get pods,svc -n taskflow
+          kubectl port-forward -n taskflow service/frontend 8081:8081 &
+          sleep 5
+          curl -fsS http://localhost:8081/health
+          curl -fsS http://localhost:8081/api/tasks
+      - name: Debug information if something failed
+        if: failure()
+        run: |
+          kubectl describe pods -n taskflow
+          kubectl logs -n taskflow deployment/backend --tail 50

@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TaskFlow - Student Task Manager</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">✓</span>
+      <div>
+        <h1 id="app-title">TaskFlow Task Manager</h1>
+        <p class="tagline">Three-tier app &middot; Docker &middot; CI/CD &middot; Kubernetes</p>
+      </div>
+    </div>
+    <div class="server-badge" title="The backend container or pod that answered">
+      <span class="dot"></span>
+      Served by <strong id="instance-id">loading&hellip;</strong>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button type="button" id="tab-tasks" class="tab active">Tasks</button>
+    <button type="button" id="tab-dashboard" class="tab">Dashboard</button>
+  </nav>
+
+  <main class="layout" id="view-tasks">
+    <section class="card">
+      <h2>Add a task</h2>
+      <form id="task-form" autocomplete="off">
+        <label>Task
+          <input id="task-title" name="title" required maxlength="120" placeholder="e.g. Finish lab report" />
+        </label>
+        <label>Course
+          <input id="task-course" name="course" required maxlength="60" placeholder="e.g. CSC418 DevOps" />
+        </label>
+        <label>Priority
+          <select id="task-priority" name="priority">
+            <option value="high">High</option>
+            <option value="medium" selected>Medium</option>
+            <option value="low">Low</option>
+          </select>
+        </label>
+        <label>Due date (optional)
+          <input id="task-due" name="due_date" type="date" />
+        </label>
+        <button id="add-btn" type="submit">Add task</button>
+        <p id="form-status" class="status" role="status"></p>
+      </form>
+    </section>
+
+    <section class="card">
+      <div class="list-head">
+        <h2>My tasks</h2>
+        <span class="pill"><span id="open-count">0</span> open &middot; <span id="done-count">0</span> done</span>
+      </div>
+      <div class="toolbar">
+        <input id="search" type="search" placeholder="Search title or course" aria-label="Search tasks" />
+        <button type="button" class="filter active" data-filter="all">All</button>
+        <button type="button" class="filter" data-filter="open">Open</button>
+        <button type="button" class="filter" data-filter="done">Done</button>
+      </div>
+      <ul id="task-list" class="tasks"></ul>
+      <p id="empty-state" class="muted">No tasks yet. Add your first one.</p>
+    </section>
+  </main>
+
+  <main class="dashboard" id="view-dashboard" hidden>
+    <div class="stats">
+      <div class="card stat"><strong id="stat-total">0</strong>Total tasks</div>
+      <div class="card stat"><strong id="stat-open">0</strong>Open</div>
+      <div class="card stat"><strong id="stat-done">0</strong>Done</div>
+      <div class="card stat"><strong id="stat-overdue">0</strong>Overdue</div>
+    </div>
+    <section class="card">
+      <h2>Progress by course</h2>
+      <table class="courses">
+        <thead><tr><th>Course</th><th>Done</th><th>Total</th></tr></thead>
+        <tbody id="course-rows"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <footer class="footer">
+    Muhammad Ahmad &middot; FA23-BSE-217 &middot; CSC418 DevOps for Cloud Computing &middot; Final Term
+  </footer>
+
+  <script src="/filter.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

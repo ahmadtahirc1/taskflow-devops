@@ -1,0 +1,58 @@
+# Database: storage claim, deployment and an internal-only service
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pgdata
+  namespace: taskflow
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: db
+  namespace: taskflow
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate          # never two database pods on the same files
+  selector:
+    matchLabels: { app: db }
+  template:
+    metadata:
+      labels: { app: db }
+    spec:
+      containers:
+        - name: db
+          image: DOCKER_USER/taskflow-db:latest
+          ports:
+            - containerPort: 5432
+          envFrom:
+            - secretRef: { name: taskflow-db }
+          env:
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -h 127.0.0.1 -U $POSTGRES_USER -d $POSTGRES_DB"]
+            periodSeconds: 5
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: pgdata }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: db
+  namespace: taskflow
+spec:
+  selector: { app: db }
+  ports:
+    - port: 5432
+      targetPort: 5432

@@ -1,0 +1,52 @@
+# TaskFlow - three services: frontend (nginx), backend (Express), db (PostgreSQL)
+# Muhammad Ahmad - FA23-BSE-217
+name: taskflow-final
+
+services:
+  db:
+    build: ./database
+    image: ${DOCKER_USER:-local}/taskflow-db:${TAG:-latest}
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-taskflow}
+      POSTGRES_USER: ${DB_USER:-taskflow_app}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in the .env file}
+    volumes:
+      - pgdata:/var/lib/postgresql/data      # named volume keeps the data
+    networks: [taskflow-net]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build: ./backend
+    image: ${DOCKER_USER:-local}/taskflow-backend:${TAG:-latest}
+    restart: unless-stopped
+    environment:
+      DB_HOST: db
+      DB_NAME: ${DB_NAME:-taskflow}
+      DB_USER: ${DB_USER:-taskflow_app}
+      DB_PASSWORD: ${DB_PASSWORD}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [taskflow-net]
+
+  frontend:
+    build: ./frontend
+    image: ${DOCKER_USER:-local}/taskflow-frontend:${TAG:-latest}
+    restart: unless-stopped
+    ports:
+      - "8080:80"                            # only the frontend is published
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks: [taskflow-net]
+
+volumes:
+  pgdata:
+
+networks:
+  taskflow-net:

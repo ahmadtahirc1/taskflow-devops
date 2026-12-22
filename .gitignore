@@ -1,0 +1,9 @@
+.env
+node_modules/
+__pycache__/
+dist/
+report/~$*
+*.zip
+report/~$*
+*_Report.docx
+~$*
