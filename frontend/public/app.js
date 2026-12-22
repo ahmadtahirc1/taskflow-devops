@@ -65,6 +65,7 @@ async function loadTasks() {
   list.innerHTML = "";
   tasks.forEach((t) => renderTask(t));
   updateCounts();
+  list.dataset.loaded = "true"; // the tests wait for this
 }
 
 form.addEventListener("submit", async (e) => {

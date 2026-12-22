@@ -13,6 +13,7 @@ import time
 import unittest
 
 from selenium import webdriver
+from selenium.common.exceptions import StaleElementReferenceException
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 
@@ -28,7 +29,7 @@ class TaskFlowTests(unittest.TestCase):
         options.add_argument("--window-size=1366,900")
         # Selenium Manager downloads the matching ChromeDriver automatically
         cls.driver = webdriver.Chrome(options=options)
-        cls.wait = WebDriverWait(cls.driver, 15)
+        cls.wait = WebDriverWait(cls.driver, 15, ignored_exceptions=[StaleElementReferenceException])
 
     @classmethod
     def tearDownClass(cls):
@@ -36,7 +37,12 @@ class TaskFlowTests(unittest.TestCase):
 
     def setUp(self):
         self.driver.get(APP_URL)
+        self.wait_for_page()
+
+    def wait_for_page(self):
+        # Both requests must finish: server info and the task list
         self.wait.until(lambda d: self.find("instance-id").text not in ("", "loading…"))
+        self.wait.until(lambda d: self.find("task-list").get_attribute("data-loaded"))
 
     def find(self, element_id):
         return self.driver.find_element(By.ID, element_id)
@@ -80,6 +86,7 @@ class TaskFlowTests(unittest.TestCase):
         title = f"Selenium task {int(time.time())}"
         self.add_task(title)
         self.driver.refresh()  # reload: the task must come back from PostgreSQL
+        self.wait_for_page()
         self.wait.until(lambda d: title in self.visible_titles())
         self.delete_task(title)
 
